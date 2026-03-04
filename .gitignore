@@ -1,0 +1,4 @@
+.env
+torneo.csv
+__pycache__/
+*.pyc
