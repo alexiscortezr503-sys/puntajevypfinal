@@ -30,9 +30,11 @@ LETRAS = "ABCDEFGHIJKLMNOPQRSTUVWXY"
 slots           = {}   # { "A": "CLAN ZENIN", ... }
 sala_actual     = {}   # { "CLAN ZENIN": {pos, kills, total} }
 historial_salas = []
-tabla_jornada   = {}   # { "CLAN ZENIN": {"pts": total, "kills": total_kills} }
+tabla_jornada   = {}   # { "CLAN ZENIN": {"pts": total, "kills": total_kills} } — solo el día actual
+tabla_torneo    = {}   # { "CLAN ZENIN": {"pts": total, "kills": total_kills} } — acumulado de todas las jornadas
 mvp_candidatos  = []
 numero_sala     = 0
+numero_jornada  = 0
 esperando_slots = False
 # ────────────────────────────────────────────────────────────
 
@@ -177,6 +179,42 @@ def tabla_jornada_texto():
     return "```\n" + "\n".join(lineas) + "\n```"
 
 
+def tabla_torneo_texto():
+    """Acumulado de TODAS las jornadas."""
+    if not tabla_torneo:
+        return "⚠️ Aún no hay jornadas cerradas en el torneo."
+
+    ordenada = sorted(tabla_torneo.items(), key=lambda x: x[1]["pts"], reverse=True)
+    ancho_n  = max((len(n) for n, _ in ordenada), default=10)
+    ancho_n  = max(ancho_n, 14)
+
+    AW = {"pos": 4, "nombre": ancho_n, "kills": 6, "pts": 5}
+    total_ancho = sum(AW.values()) + 3 * 2
+
+    encabezado = (
+        f"{_col('#', AW['pos'])}  "
+        f"{_col('EQUIPO', AW['nombre'])}  "
+        f"{_col('KILLS', AW['kills'])}  "
+        f"PTS"
+    )
+    lineas = [
+        SEP,
+        f"   TABLA ACUMULADA DEL TORNEO",
+        SEP,
+        encabezado,
+        SEP2[:total_ancho],
+    ]
+    for i, (nombre, datos) in enumerate(ordenada, 1):
+        lineas.append(
+            f"{_col(i, AW['pos'])}  "
+            f"{_col(nombre, AW['nombre'])}  "
+            f"{_col(datos['kills'], AW['kills'])}  "
+            f"{datos['pts']}"
+        )
+    lineas.append(SEP)
+    return "```\n" + "\n".join(lineas) + "\n```"
+
+
 # ──────────────────────────────────────────────────────────
 #  LÓGICA DE SALA
 # ──────────────────────────────────────────────────────────
@@ -269,20 +307,24 @@ def cmd_ayuda(message):
         "   _Letra, posición, kills_\n"
         "   _Top 1 cierra sala automáticamente_\n\n"
         "▸ `/mvp NombreJugador 15` — Registrar MVP\n\n"
-        "▸ `(suma las tablas)` — Tabla final de jornada\n"
-        "   _Suma todos los puntos y kills_\n\n"
+        "▸ `(suma las tablas)` — Tabla del día actual\n"
+        "   _Suma las salas jugadas hoy_\n\n"
+        "▸ `(suma las jornadas)` — Acumula al torneo\n"
+        "   _Cierra el día y lo suma al torneo_\n\n"
         "━━━━━━━━━━━━━━━━━━━━━━\n"
         "*📊 CONSULTAS*\n"
         "━━━━━━━━━━━━━━━━━━━━━━\n\n"
         "▸ `/tabla` — Ver sala actual\n"
-        "▸ `/jornada` — Ver tabla acumulada\n"
+        "▸ `/jornada` — Ver tabla del día\n"
+        "▸ `/torneo` — Ver tabla acumulada del torneo\n"
         "▸ `/slots` — Ver equipos asignados (A-Y)\n"
         "▸ `/estado` — Progreso de la sala\n\n"
         "━━━━━━━━━━━━━━━━━━━━━━\n"
         "*⚙️ ADMINISTRACIÓN*\n"
         "━━━━━━━━━━━━━━━━━━━━━━\n\n"
         "▸ `/finsala` — Cerrar sala sin Top 1\n"
-        "▸ `/nuevajornada` — Reiniciar jornada\n\n"
+        "▸ `/nuevajornada` — Reiniciar día (torneo se conserva)\n"
+        "▸ `/nuevotorneo` — ⚠️ Reiniciar TODO desde cero\n\n"
         "━━━━━━━━━━━━━━━━━━━━━━\n"
         "*🏆 SISTEMA DE PUNTOS VYPER*\n"
         "━━━━━━━━━━━━━━━━━━━━━━\n\n"
@@ -367,13 +409,28 @@ def cmd_finsala(message):
     bot.reply_to(message, resumen + f"\n\n✅ Sala {numero_sala} cerrada manualmente.", parse_mode="Markdown")
 
 
+@bot.message_handler(commands=["torneo"])
+def cmd_torneo(message):
+    if not autorizado(message): return
+    bot.reply_to(message, tabla_torneo_texto(), parse_mode="Markdown")
+
+
 @bot.message_handler(commands=["nuevajornada"])
 def cmd_nueva_jornada(message):
     if not autorizado(message): return
     global sala_actual, historial_salas, tabla_jornada, mvp_candidatos, numero_sala, slots, esperando_slots
     sala_actual = {}; historial_salas = []; tabla_jornada = {}
     mvp_candidatos = []; numero_sala = 0; slots = {}; esperando_slots = False
-    bot.reply_to(message, "🔄 Jornada reiniciada. Usa `/iniciojornada` para cargar los nuevos equipos.", parse_mode="Markdown")
+    bot.reply_to(message, "🔄 Jornada reiniciada. Usa `/iniciojornada` para cargar los nuevos equipos.\n\n_El acumulado del torneo se conserva. Usa /torneo para verlo._", parse_mode="Markdown")
+
+
+@bot.message_handler(commands=["nuevotorneo"])
+def cmd_nuevo_torneo(message):
+    if not autorizado(message): return
+    global sala_actual, historial_salas, tabla_jornada, tabla_torneo, mvp_candidatos, numero_sala, numero_jornada, slots, esperando_slots
+    sala_actual = {}; historial_salas = []; tabla_jornada = {}; tabla_torneo = {}
+    mvp_candidatos = []; numero_sala = 0; numero_jornada = 0; slots = {}; esperando_slots = False
+    bot.reply_to(message, "🗑️ *Torneo reiniciado completamente.* Todo desde cero.\nUsa `/iniciojornada` para empezar.", parse_mode="Markdown")
 
 
 # ──────────────────────────────────────────────────────────
@@ -411,7 +468,7 @@ def handle_texto(message):
             )
         return
 
-    # ── 2. (suma las tablas) ───────────────────────────────
+    # ── 2a. (suma las tablas) → tabla del día actual ──────────
     if re.search(r'\(?suma\s+las\s+tablas\)?', texto, re.IGNORECASE):
         if sala_actual:
             cerrar_sala()
@@ -430,6 +487,43 @@ def handle_texto(message):
 
         respuesta += f"\n📌 *Salas jugadas esta jornada: {numero_sala}*"
         bot.reply_to(message, respuesta, parse_mode="Markdown")
+        return
+
+    # ── 2b. (suma las jornadas) → acumula al torneo y reinicia el día ──
+    if re.search(r'\(?suma\s+las\s+jornadas\)?', texto, re.IGNORECASE):
+        global tabla_torneo, numero_jornada, tabla_jornada, sala_actual, numero_sala, mvp_candidatos, slots, esperando_slots
+
+        if sala_actual:
+            cerrar_sala()
+
+        if not tabla_jornada:
+            bot.reply_to(message, "⚠️ No hay datos de jornada para acumular al torneo.")
+            return
+
+        # Acumular jornada al torneo
+        numero_jornada += 1
+        for nombre, datos in tabla_jornada.items():
+            if nombre not in tabla_torneo:
+                tabla_torneo[nombre] = {"pts": 0, "kills": 0}
+            tabla_torneo[nombre]["pts"]   += datos["pts"]
+            tabla_torneo[nombre]["kills"] += datos["kills"]
+
+        respuesta = tabla_torneo_texto()
+        respuesta += f"\n🏆 *Jornadas acumuladas en el torneo: {numero_jornada}*"
+        bot.reply_to(message, respuesta, parse_mode="Markdown")
+
+        # Reiniciar solo el día (torneo se mantiene)
+        tabla_jornada   = {}
+        sala_actual     = {}
+        numero_sala     = 0
+        mvp_candidatos  = []
+        slots           = {}
+        esperando_slots = False
+        bot.send_message(message.chat.id,
+            "🔄 *Jornada cerrada y acumulada al torneo.*\n"
+            "Usa `/iniciojornada` para comenzar el día siguiente.",
+            parse_mode="Markdown"
+        )
         return
 
     # ── 3. Registro por letra: "A 3 8" ────────────────────
