@@ -439,7 +439,7 @@ def cmd_nuevo_torneo(message):
 @bot.message_handler(func=lambda m: True)
 def handle_texto(message):
     if not autorizado(message): return
-    global esperando_slots
+    global esperando_slots, tabla_torneo, numero_jornada, tabla_jornada, sala_actual, numero_sala, mvp_candidatos, slots
 
     texto = message.text.strip()
 
@@ -491,7 +491,6 @@ def handle_texto(message):
 
     # ── 2b. (suma las jornadas) → acumula al torneo y reinicia el día ──
     if re.search(r'\(?suma\s+las\s+jornadas\)?', texto, re.IGNORECASE):
-        global tabla_torneo, numero_jornada, tabla_jornada, sala_actual, numero_sala, mvp_candidatos, slots, esperando_slots
 
         if sala_actual:
             cerrar_sala()
